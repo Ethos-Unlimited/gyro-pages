@@ -41,6 +41,7 @@
   var team = q.get('team') || '';
   var email = q.get('email') || '';
   var seats = Math.min(1000, Math.max(1, parseInt(q.get('seats'), 10) || 1));
+  var paid = false;
   var say = document.getElementById('say');
   var again = document.getElementById('again');
   document.getElementById('title').textContent = 'Get ' + NAMES[plan];
@@ -69,8 +70,10 @@
       Paddle.Initialize({
         token: PADDLE.token,
         eventCallback: function (e) {
-          if (e.name === 'checkout.completed') stop('Paid. Your plan changes in Gyro within a minute. You can close this page.');
-          if (e.name === 'checkout.closed') { say.textContent = 'Checkout closed. Nothing was charged.'; again.hidden = false; }
+          // Paddle sends closed after completed too (closing its success
+          // screen): never offer a second payment after the first.
+          if (e.name === 'checkout.completed') { paid = true; stop('Paid. Your plan changes in Gyro within a minute. You can close this page.'); }
+          if (e.name === 'checkout.closed' && !paid) { say.textContent = 'Checkout closed. Nothing was charged.'; again.hidden = false; }
         },
       });
       say.textContent = 'Paddle handles the payment, the tax and your receipt.';
