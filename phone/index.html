@@ -1,0 +1,312 @@
+<!doctype html>
+<!--
+  Gyro alerts, the phone page (docs/ALERTS.md). A static page a phone opens
+  from the QR code in Gyro's Settings. It asks the phone for a push
+  subscription and hands it to Gyro's server with the one-time code
+  (#<code> in its own address, or typed). After that the phone gets an
+  alert when a session needs its person, finished or hit a limit, and when
+  the night report is ready.
+
+  One way only: this page never signs in to anything and has no button that
+  reaches a computer. It talks to one address, alerts-pair, and only to pair.
+  The code is in the fragment, so it never reaches this page's host.
+
+  Change SB in both places below if the Supabase project changes
+  (tests/alerts.test.mjs pins that the two agree).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self'; connect-src https://qnqldkvdwjjrydgtulqj.supabase.co; manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="robots" content="noindex, nofollow">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark light">
+<meta name="theme-color" content="#13111C">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Gyro">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Gyro alerts</title>
+<style>
+  /* Tokens from src/styles.css (docs/VISUAL.md): dark first, light below. */
+  :root {
+    color-scheme: dark;
+    --bg-app: #13111C; --bg-panel: #1B1827; --bg-hover: #2B2738;
+    --border: #363245; --border-subtle: #25222F;
+    --text-1: #EEECF4; --text-2: #B8B4C6; --text-3: #9A95AC;
+    --accent: #9877F4; --accent-ink: #13111C; --danger: #F2788A;
+    --font-ui: -apple-system, BlinkMacSystemFont, "SF Pro Text", system-ui, sans-serif;
+    --font-mono: "SF Mono", ui-monospace, Menlo, monospace;
+  }
+  @media (prefers-color-scheme: light) {
+    :root {
+      color-scheme: light;
+      --bg-app: #FAF8FE; --bg-panel: #FFFFFF; --bg-hover: #EAE5F5;
+      --border: #D4CFE2; --border-subtle: #E6E2F0;
+      --text-1: #1C1A24; --text-2: #4F4B5E; --text-3: #655F75;
+      --accent: #7C3AED; --accent-ink: #FFFFFF; --danger: #C22B45;
+    }
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body { background: var(--bg-app); color: var(--text-1); font: 400 16px/1.5 var(--font-ui); -webkit-font-smoothing: antialiased; -webkit-text-size-adjust: 100%; }
+  main { max-width: 440px; margin: 0 auto; padding: calc(28px + env(safe-area-inset-top)) 20px calc(32px + env(safe-area-inset-bottom)); }
+  .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 28px; font: 600 15px/20px var(--font-ui); color: var(--text-2); }
+  .brand img { width: 28px; height: 28px; }
+  h1 { margin: 0 0 8px; font: 600 22px/1.25 var(--font-ui); letter-spacing: -.01em; }
+  p { margin: 0 0 16px; color: var(--text-2); }
+  ol { margin: 0 0 16px; padding-left: 22px; color: var(--text-2); }
+  li { margin: 6px 0; }
+  label { display: block; margin: 20px 0 6px; font: 600 13px/18px var(--font-ui); color: var(--text-2); }
+  input { width: 100%; height: 52px; padding: 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-panel); color: var(--text-1); font: 500 20px/1 var(--font-mono); letter-spacing: .08em; text-transform: uppercase; }
+  input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+  .help { margin: 8px 0 0; font-size: 13px; line-height: 18px; color: var(--text-3); }
+  button { width: 100%; height: 52px; margin-top: 20px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font: 600 16px/1 var(--font-ui); }
+  button:disabled { opacity: .6; }
+  button.quiet { background: transparent; color: var(--text-2); border: 1px solid var(--border); }
+  .error { margin: 12px 0 0; color: var(--danger); font-size: 14px; line-height: 20px; }
+  .code { margin: 4px 0 16px; font: 600 24px/32px var(--font-mono); letter-spacing: .08em; color: var(--text-1); }
+  .list { margin: 24px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--border-subtle); }
+  .list li { margin: 0; padding: 12px 0; border-bottom: 1px solid var(--border-subtle); display: flex; gap: 12px; align-items: baseline; }
+  .list .what { flex: 1; min-width: 0; }
+  .list .t { color: var(--text-1); overflow-wrap: anywhere; }
+  .list .b { font-size: 13px; line-height: 18px; color: var(--text-3); }
+  .list .at { flex: none; font-size: 13px; color: var(--text-3); font-variant-numeric: tabular-nums; }
+  .empty { margin: 24px 0 0; font-size: 14px; color: var(--text-3); }
+</style>
+</head>
+<body>
+<main>
+  <div class="brand"><img src="icon-192.png" alt="">Gyro alerts</div>
+  <div id="view" role="status">Loading…</div>
+</main>
+<script>
+(function () {
+  'use strict';
+  var SB = 'https://qnqldkvdwjjrydgtulqj.supabase.co';
+  var API = SB + '/functions/v1/alerts-pair';
+  var PAIRED = 'gyro-alerts-paired';
+  var WHERE = 'In Gyro on your computer: Settings › General › Phone alerts › Pair a phone';
+
+  var view = document.getElementById('view');
+  var el = function (tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  var show = function () {
+    view.removeAttribute('role');
+    view.replaceChildren.apply(view, arguments);
+  };
+  // A code as Gyro's server keeps it: 10 letters and digits, no dash.
+  var cleanCode = function (s) {
+    return String(s || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 10);
+  };
+  var dashed = function (c) {
+    return c.length > 5 ? c.slice(0, 5) + '-' + c.slice(5) : c;
+  };
+  var flag = {
+    get: function () { try { return localStorage.getItem(PAIRED) === '1'; } catch (e) { return false; } },
+    set: function (on) { try { on ? localStorage.setItem(PAIRED, '1') : localStorage.removeItem(PAIRED); } catch (e) {} },
+  };
+
+  // The code rides in the fragment and leaves the address bar at once.
+  var code = cleanCode(location.hash.slice(1));
+  try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {}
+
+  var standalone = (window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone === true;
+  var ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  var can = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+
+  // An iPhone gives alerts only to a page on the Home Screen.
+  function installView() {
+    var steps = el('ol');
+    steps.append(el('li', null, 'Tap Share, the square with an arrow.'), el('li', null, 'Tap Add to Home Screen.'), el('li', null, 'Open Gyro from your Home Screen.'), el('li', null, code ? 'Type this code there:' : 'Type the code Gyro shows on your computer.'));
+    var nodes = [el('h1', null, 'Add this page to your Home Screen first'), el('p', null, 'An iPhone only lets a Home Screen app send alerts.'), steps];
+    if (code) nodes.push(el('div', 'code', dashed(code)));
+    show.apply(null, nodes);
+  }
+
+  function unsupportedView() {
+    show(el('h1', null, 'This browser can’t get alerts'), el('p', null, 'Open this page in Safari on an iPhone (iOS 16.4 or later) or in Chrome on Android.'));
+  }
+
+  function pairView(note) {
+    var input = el('input');
+    input.id = 'code';
+    input.value = dashed(code);
+    input.setAttribute('autocomplete', 'off');
+    input.setAttribute('autocapitalize', 'characters');
+    input.setAttribute('autocorrect', 'off');
+    input.setAttribute('spellcheck', 'false');
+    input.setAttribute('maxlength', '12');
+    input.setAttribute('placeholder', 'ABCDE-FGHJK');
+    var lab = el('label', null, 'Code from your computer');
+    lab.setAttribute('for', 'code');
+    var go = el('button', null, 'Turn on alerts');
+    go.type = 'button';
+    var err = el('div', 'error');
+    err.setAttribute('role', 'alert');
+    if (note) err.textContent = note;
+    var fail = function (msg) {
+      go.disabled = false;
+      go.textContent = 'Turn on alerts';
+      err.textContent = msg;
+    };
+    go.addEventListener('click', function () {
+      var c = cleanCode(input.value);
+      err.textContent = '';
+      if (c.length !== 10) return fail('Type the 10 characters Gyro shows on your computer.');
+      go.disabled = true;
+      go.textContent = 'Turning on…';
+      pair(c).then(function () {
+        code = '';
+        flag.set(true);
+        pairedView();
+      }, function (e) {
+        fail(e && e.say ? e.say : 'Couldn’t reach Gyro. Check your connection and try again.');
+      });
+    });
+    show(
+      el('h1', null, 'Get Gyro’s alerts on this phone'),
+      el('p', null, 'This phone tells you when a session needs you, finishes or hits a limit, and when your night report is ready. It can’t send anything back.'),
+      lab, input, el('div', 'help', WHERE), go, err
+    );
+  }
+
+  var say = function (msg) {
+    var e = new Error(msg);
+    e.say = msg;
+    return e;
+  };
+  var SAID = {
+    code: 'That code didn’t work. A code lasts 10 minutes and works once. Get a new one in Gyro.',
+    browser: 'This browser’s alerts can’t reach Gyro yet. Try Safari or Chrome.',
+    setup: 'Gyro’s server isn’t ready for phone alerts yet. Try again later.',
+  };
+  var answer = function (res) {
+    return res.json().catch(function () { return {}; }).then(function (body) {
+      if (res.ok) return body;
+      throw say(SAID[body && body.error] || 'Gyro’s server had a problem. Try again in a minute.');
+    });
+  };
+  var bytes = function (b64u) {
+    var raw = atob(String(b64u).replace(/-/g, '+').replace(/_/g, '/'));
+    var out = new Uint8Array(raw.length);
+    for (var i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+    return out;
+  };
+  var b64u = function (s) {
+    return String(s || '').replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  };
+
+  function subscribe(reg, key) {
+    var opts = { userVisibleOnly: true, applicationServerKey: bytes(key) };
+    return reg.pushManager.subscribe(opts).catch(function () {
+      // Subscribed before under another server key: start over.
+      return reg.pushManager.getSubscription().then(function (old) {
+        return old ? old.unsubscribe() : null;
+      }).then(function () {
+        return reg.pushManager.subscribe(opts);
+      });
+    });
+  }
+
+  // The permission question has to be the first thing the tap does.
+  function pair(c) {
+    return Notification.requestPermission().then(function (p) {
+      if (p !== 'granted') throw say('Alerts are blocked for this page. Allow notifications for it in your phone’s settings, then try again.');
+      return fetch(API, { cache: 'no-store' });
+    }).then(answer).then(function (body) {
+      if (!body || typeof body.key !== 'string') throw say(SAID.setup);
+      return navigator.serviceWorker.ready.then(function (reg) {
+        return subscribe(reg, body.key);
+      }).catch(function (e) {
+        throw e && e.say ? e : say('This phone wouldn’t turn alerts on. Try again.');
+      });
+    }).then(function (sub) {
+      var j = sub.toJSON();
+      return fetch(API, { method: 'POST', cache: 'no-store', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: c, endpoint: j.endpoint, p256dh: b64u(j.keys && j.keys.p256dh), auth: b64u(j.keys && j.keys.auth) }) });
+    }).then(answer);
+  }
+
+  // “now”, “4m”, “3h”, “2d”.
+  function ago(at) {
+    var m = Math.max(0, Math.floor((Date.now() - at) / 60000));
+    if (m < 1) return 'now';
+    if (m < 60) return m + 'm';
+    if (m < 1440) return Math.floor(m / 60) + 'h';
+    return Math.floor(m / 1440) + 'd';
+  }
+
+  var listed = null;
+  function drawRecent() {
+    if (!listed || !window.caches) return;
+    caches.open('gyro-alerts').then(function (c) {
+      return c.match('recent');
+    }).then(function (r) {
+      return r ? r.json() : [];
+    }).catch(function () {
+      return [];
+    }).then(function (list) {
+      if (!listed) return;
+      if (!list.length) {
+        var none = el('div', 'empty', 'No alerts yet.');
+        listed.replaceWith(none);
+        listed = none;
+        return;
+      }
+      var ul = el('ul', 'list');
+      list.forEach(function (a) {
+        var li = el('li');
+        var what = el('div', 'what');
+        what.append(el('div', 't', String(a.title || '')), el('div', 'b', String(a.body || '')));
+        li.append(what, el('span', 'at', ago(Number(a.at) || Date.now())));
+        ul.append(li);
+      });
+      listed.replaceWith(ul);
+      listed = ul;
+    });
+  }
+
+  function pairedView() {
+    var stop = el('button', 'quiet', 'Stop alerts on this phone');
+    stop.type = 'button';
+    stop.addEventListener('click', function () {
+      stop.disabled = true;
+      navigator.serviceWorker.ready.then(function (reg) {
+        return reg.pushManager.getSubscription();
+      }).then(function (sub) {
+        return sub ? sub.unsubscribe() : null;
+      }).catch(function () {}).then(function () {
+        flag.set(false);
+        listed = null;
+        pairView();
+      });
+    });
+    listed = el('div', 'empty', '');
+    show(el('h1', null, 'This phone gets Gyro’s alerts'), el('p', null, 'A tap on an alert opens this list. To answer a session, go to your computer.'), listed, stop);
+    drawRecent();
+  }
+
+  if (!can) return ios && !standalone ? installView() : unsupportedView();
+  navigator.serviceWorker.addEventListener('message', drawRecent);
+  document.addEventListener('visibilitychange', function () {
+    if (!document.hidden) drawRecent();
+  });
+  navigator.serviceWorker.register('sw.js').then(function (reg) {
+    return reg.pushManager.getSubscription();
+  }).then(function (sub) {
+    // A new code in the address means pair again, also on a paired phone.
+    if (sub && flag.get() && !code) pairedView();
+    else pairView();
+  }, function () {
+    pairView('This phone wouldn’t turn alerts on. Reload the page and try again.');
+  });
+})();
+</script>
+</body>
+</html>

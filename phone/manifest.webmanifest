@@ -1,0 +1,11 @@
+{
+  "name": "Gyro alerts",
+  "short_name": "Gyro",
+  "description": "Alerts from Gyro on your computer: a session needs you, finished or hit a limit.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#13111C",
+  "theme_color": "#13111C",
+  "icons": [{ "src": "icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" }]
+}

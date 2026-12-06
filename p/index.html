@@ -58,6 +58,8 @@
   .meta { flex: none; font: var(--t-meta); color: var(--text-3); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .by { flex: none; display: inline-flex; align-items: center; gap: 6px; font: var(--t-meta); color: var(--text-3); white-space: nowrap; }
   .by svg { color: var(--text-3); }
+  .report { flex: none; font: var(--t-meta); color: var(--text-3); text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
+  .report:hover { color: var(--text-1); }
 
   main { flex: 1; min-height: 0; display: flex; overflow: auto; }
   .frame { flex: 1; width: 100%; border: 0; background: var(--bg-panel); }
@@ -107,12 +109,17 @@
     <svg width="12" height="12" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="8" cy="8" r="6"/><path d="M2 8h12"/><path d="M8 2c1.8 1.7 2.6 3.7 2.6 6s-.8 4.3-2.6 6c-1.8-1.7-2.6-3.7-2.6-6S6.2 3.7 8 2z"/></svg>
     Shared with Gyro
   </span>
+  <a class="report" id="report" hidden>Report this page</a>
 </header>
 <main id="main"><div class="loading" role="status">Loading…</div></main>
 <script>
 (function () {
   'use strict';
   var SB = 'https://qnqldkvdwjjrydgtulqj.supabase.co';
+  // Where "Report this page" writes to (docs/ARTIFACTS.md §16d). Empty: the
+  // link stays hidden. Set it before strangers can share (docs/OPEN_SOURCE.md
+  // §4 item 12), to an address someone reads.
+  var ABUSE = '';
   var BUCKET = SB + '/storage/v1/object/public/public-pages/';
   var TOKEN_RE = /^[A-Za-z0-9_-]{24}$/;
   var PATH_RE = /^[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+){0,2}$/;
@@ -323,7 +330,27 @@
 
   var token = (/^#([A-Za-z0-9_-]{24})$/.exec(location.hash) || [])[1] || '';
   if (!TOKEN_RE.test(token)) return fail('This link isn’t complete.', 'Check that you copied all of it.');
+  // The report names the page by its link, so it can be taken down
+  // (takedown_public_page). The address is in its tooltip, for a computer
+  // where a mailto link opens nothing.
+  if (ABUSE) {
+    var report = document.getElementById('report');
+    report.href = 'mailto:' + ABUSE + '?subject=' + encodeURIComponent('Report a Gyro page') + '&body=' + encodeURIComponent('Page: ' + location.href + '\n\nWhat is wrong with it:\n');
+    report.title = 'Write to ' + ABUSE;
+    report.hidden = false;
+  }
   var folder = BUCKET + token + '/';
+  // One opening for the link's owner to see (docs/ARTIFACTS.md §16e): only
+  // the token goes, to the page-view function; its answer is never read.
+  function countView() {
+    try {
+      // Once a tab: a reload doesn't count again. text/plain needs no CORS
+      // preflight, so it is one call, not two.
+      var key = 'gyro-viewed-' + token;
+      try { if (sessionStorage.getItem(key)) return; sessionStorage.setItem(key, '1'); } catch (e) {}
+      fetch(SB + '/functions/v1/page-view', { method: 'POST', body: JSON.stringify({ token: token }), credentials: 'omit', referrerPolicy: 'no-referrer' }).catch(function () {});
+    } catch (e) {}
+  }
   getText(folder + 'share.json?t=' + Date.now())
     .then(function (raw) {
       var s;
@@ -335,6 +362,7 @@
       var when = dateOf(s.updated);
       document.getElementById('meta').textContent = KINDS[s.kind] + (when ? ' · updated ' + when : '');
       document.title = title;
+      countView();
       var url = folder + encodePath(s.entry) + '?v=' + rev;
       if (s.kind === 'image') return showPicture(url, title);
       return getText(url).then(function (text) {
