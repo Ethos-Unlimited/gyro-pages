@@ -29,8 +29,8 @@
   <h1 id="title">Get Gyro</h1>
   <p id="say">Opening the checkout…</p>
   <form id="seats" hidden>
-    <p>Seats to add: one for each teammate who doesn’t have one yet.</p>
-    <p><input id="n" type="number" min="1" max="1000" required aria-label="Seats to add"> <button type="submit">Continue to payment</button></p>
+    <p>Seats to add: one for each teammate who doesn’t have one yet. Your team has <span id="size"></span> people.</p>
+    <p><input id="n" type="number" min="1" max="1000" step="1" required aria-label="Seats to add" oninput="this.setCustomValidity('')"> <button type="submit">Continue to payment</button></p>
   </form>
   <button id="again" hidden>Open the checkout again</button>
 </main>
@@ -87,11 +87,16 @@
       if (plan !== 'team') return open();
       var form = document.getElementById('seats');
       var n = document.getElementById('n');
-      n.value = seats;
+      // No default to accept by accident: the team's size is only a hint,
+      // since Gyro can't tell how many of them already have a seat.
+      n.placeholder = String(seats);
+      document.getElementById('size').textContent = String(seats);
       form.hidden = false;
       form.onsubmit = function (ev) {
         ev.preventDefault();
-        seats = Math.min(1000, Math.max(1, parseInt(n.value, 10) || 1));
+        var v = Number(n.value);
+        if (!Number.isInteger(v) || v < 1 || v > 1000) { n.setCustomValidity('A whole number from 1 to 1000.'); n.reportValidity(); return; }
+        seats = v;
         form.hidden = true;
         open();
       };
