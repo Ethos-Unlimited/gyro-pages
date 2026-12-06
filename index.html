@@ -1,1 +1,869 @@
-<!doctype html><meta charset="utf-8"><title>Gyro</title><meta name="robots" content="noindex"><p>Shared pages from Gyro live under /p/.</p>
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><title>Gyro</title><style>body{margin:0}img{max-width:100%}</style></head><body>
+<style>
+/* Layout: a fixed WebGL stage sits behind one scrolling story. Copy rides in
+   a left column on desktop, the 3D scene owns the right. Heavy film grain
+   over everything, like a cheap scan of a violet photo print. */
+:root {
+  color-scheme: dark;
+  --ink: #0F0B19;
+  --ink-2: #181226;
+  --line: #34294A;
+  --violet: #7650EE;
+  --violet-dark: #2A0F6E;
+  --lilac: #E3D6FF;
+  --text: #F2EDF9;
+  --text-2: #C2B8D8;
+  --text-3: #9186AA;
+  --done: #3FBF95; --wait: #F0A43A; --work: #62CDEB;
+  --display: "Bricolage Grotesque", "Avenir Next", system-ui, sans-serif;
+  --body: "Instrument Sans", -apple-system, system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --grain: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='260' height='260'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.62' numOctaves='3' seed='7' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/><feComponentTransfer><feFuncR type='linear' slope='1.9' intercept='-.45'/><feFuncG type='linear' slope='1.9' intercept='-.45'/><feFuncB type='linear' slope='1.9' intercept='-.45'/></feComponentTransfer></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+  --grain-coarse: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='300' height='300'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.28' numOctaves='2' seed='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body { background: var(--ink); color: var(--text); font: 400 17px/1.6 var(--body); overflow-x: hidden; }
+body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-area-inset-top, 0px); z-index: 60; background: var(--ink); }
+
+/* grain: fine + coarse + a faint flat layer, then a vignette */
+.grain { position: fixed; inset: -60%; pointer-events: none; z-index: 40; background-image: var(--grain); opacity: calc(.5 * var(--g, 1)); transition: opacity .6s linear; mix-blend-mode: overlay; animation: flicker .9s steps(5) infinite; }
+.grain.coarse { background-image: var(--grain-coarse); opacity: calc(.3 * var(--g, 1)); mix-blend-mode: soft-light; animation-duration: 2.3s; }
+.grain.flat { opacity: calc(.12 * var(--g, 1)); mix-blend-mode: normal; animation-duration: 1.4s; }
+.vignette { position: fixed; inset: 0; pointer-events: none; z-index: 39; background: radial-gradient(115% 85% at 60% 45%, transparent 50%, rgba(4,2,10,.82) 100%); }
+@keyframes flicker { 0%{transform:translate(0,0)} 20%{transform:translate(-3%,2%)} 40%{transform:translate(2%,-4%)} 60%{transform:translate(-4%,-1%)} 80%{transform:translate(3%,3%)} 100%{transform:translate(0,0)} }
+
+#stage { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 0; display: block; }
+.fallback-glow { position: fixed; inset: 0; z-index: 0; background: radial-gradient(60% 50% at 70% 40%, rgba(118,80,238,.35), transparent 70%), var(--ink); }
+
+nav {
+  position: sticky; top: env(safe-area-inset-top, 0px); z-index: 30;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+  padding-block: 14px;
+  padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px));
+  background: linear-gradient(to bottom, rgba(15,11,25,.9), rgba(15,11,25,0));
+}
+.logo { display: flex; align-items: center; gap: 10px; font: 800 21px/1 var(--display); color: var(--text); text-decoration: none; letter-spacing: -.02em; }
+.logo svg { width: 30px; height: 30px; }
+.navlinks { display: flex; gap: 26px; font: 500 14px/1 var(--body); }
+.navlinks a { color: var(--text-2); text-decoration: none; }
+.navlinks a:hover { color: var(--text); text-decoration: underline; text-underline-offset: 4px; }
+
+/* buttons: flat, grainy, a hard press shadow. One primary, repeated. */
+.btn {
+  display: inline-flex; align-items: center; gap: 10px; justify-content: center;
+  padding: 16px 24px; border-radius: 10px; cursor: pointer;
+  font: 600 17px/1 var(--body); text-decoration: none; white-space: nowrap;
+  transition: transform .12s ease, box-shadow .12s ease;
+}
+.btn:focus-visible { outline: 2px solid var(--lilac); outline-offset: 3px; }
+.btn-primary {
+  color: #fff; border: 1.5px solid #A48BFF;
+  background: var(--grain), var(--violet); background-blend-mode: overlay, normal; background-size: 180px, auto;
+  box-shadow: 0 5px 0 var(--violet-dark);
+}
+.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 7px 0 var(--violet-dark); }
+.btn-primary:active { transform: translateY(4px); box-shadow: 0 1px 0 var(--violet-dark); }
+.btn-primary svg { width: 17px; height: 17px; }
+.btn-ghost { color: var(--text); background: transparent; border: 1.5px solid var(--line); }
+.btn-ghost:hover { border-color: var(--text-3); }
+.btn-sm { padding: 10px 15px; font-size: 14px; box-shadow: 0 3px 0 var(--violet-dark); }
+
+main { position: relative; z-index: 10; }
+.scene {
+  min-height: 92vh; display: flex; align-items: center;
+  padding-block: 10vh;
+  padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px));
+}
+.inner { width: 100%; max-width: 1240px; margin: 0 auto; }
+.panel { max-width: 480px; display: flex; flex-direction: column; gap: 18px; }
+h1, h2 { font-family: var(--display); margin: 0; text-wrap: balance; letter-spacing: -.03em; color: var(--text); }
+h1 { font-size: clamp(42px, 6.2vw, 82px); line-height: .98; font-weight: 800; }
+h2 { font-size: clamp(32px, 3.8vw, 50px); line-height: 1.02; font-weight: 800; }
+/* slight print misregistration on big type */
+h1, h2 { text-shadow: 1.5px 0 0 rgba(118,80,238,.55), -1px 0 0 rgba(98,205,235,.25); }
+p { margin: 0; color: var(--text-2); max-width: 54ch; }
+.lede { font-size: 20px; line-height: 1.5; color: var(--text); }
+.ctas { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.small { font: 400 14px/1.5 var(--body); color: var(--text-3); }
+
+.hero { min-height: 100vh; padding-block: 6vh 14vh; }
+.hero .panel { max-width: 620px; gap: 26px; }
+.hero[data-hero]:not(.on) { display: none; }
+
+.legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font: 500 14px/1 var(--body); color: var(--text-2); }
+.legend span { display: inline-flex; align-items: center; gap: 8px; }
+.legend i { width: 11px; height: 11px; border-radius: 2px; background: var(--c); }
+.vs { display: grid; grid-template-columns: auto 1fr; gap: 6px 16px; font: 400 14px/1.45 var(--mono); padding: 14px 16px; border-radius: 8px; background: rgba(24,18,38,.88); border: 1px solid var(--line); }
+.vs dt { color: var(--text-3); }
+.vs dd { margin: 0; color: var(--text); }
+.vs .no { color: #F59F86; }
+.thread { display: flex; flex-direction: column; gap: 8px; }
+.msg { max-width: 92%; padding: 10px 13px; border-radius: 8px; font-size: 15px; line-height: 1.45; background: rgba(24,18,38,.92); border: 1px solid var(--line); border-left: 3px solid var(--c); color: var(--text); }
+.msg b { display: block; font: 500 12px/1.4 var(--mono); color: var(--text-3); margin-bottom: 2px; }
+.msg.r { align-self: flex-end; }
+.report { padding: 14px 16px; border-radius: 8px; background: rgba(24,18,38,.92); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 8px; font: 400 14px/1.4 var(--mono); }
+.report div { display: flex; justify-content: space-between; gap: 12px; color: var(--text-2); }
+.report em { font-style: normal; color: var(--done); }
+.report .w { color: var(--wait); }
+.report .h { color: var(--text-3); }
+.extras { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 20px; font-size: 15px; color: var(--text-2); }
+.extras li { padding-top: 6px; border-top: 1px solid var(--line); }
+
+.final .panel { max-width: 620px; gap: 24px; }
+.al-r .panel { margin-left: auto; }
+.al-c { align-items: flex-end; }
+.al-c .panel { max-width: 1040px; margin: 0 auto; display: grid; grid-template-columns: 1fr 1fr; gap: 18px 48px; align-items: start; padding: 28px; border-radius: 14px; background: var(--grain), rgba(15,11,25,.8); background-blend-mode: overlay, normal; background-size: 200px, auto; border: 1px solid var(--line); }
+.al-c .panel > h2 { grid-row: span 4; }
+.soon { align-self: flex-start; font: 500 13px/1 var(--mono); color: var(--wait); border: 1px dashed rgba(240,164,58,.55); padding: 6px 10px; border-radius: 6px; }
+.insight { padding: 14px 16px; border-radius: 8px; background: rgba(24,18,38,.92); border: 1px solid var(--line); border-left: 3px solid var(--violet); font-size: 15px; line-height: 1.5; color: var(--text); }
+.insight b { display: block; font: 500 12px/1.4 var(--mono); color: var(--text-3); margin-bottom: 4px; }
+.checks { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; font: 400 14px/1.45 var(--mono); color: var(--text); }
+.checks li::before { content: "✓ "; color: var(--done); }
+.final h2 { font-size: clamp(40px, 5.6vw, 72px); }
+footer { position: relative; z-index: 10; display: flex; justify-content: space-between; gap: 16px; flex-wrap: wrap; padding-block: 28px 40px; padding-left: max(20px, env(safe-area-inset-left, 0px)); padding-right: max(20px, env(safe-area-inset-right, 0px)); font: 400 13px/1.4 var(--body); color: var(--text-3); border-top: 1px solid var(--line); max-width: 1240px; margin: 0 auto; }
+
+/* plans + questions: wide panels on a solid card so they read over the stage */
+.wide .panel { max-width: 1040px; margin: 0 auto; padding: 32px; border-radius: 14px; background: rgba(15,11,25,.9); border: 1px solid var(--line); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); }
+.plans { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.plan { padding: 18px; border-radius: 10px; border: 1px solid var(--line); background: var(--ink-2); display: flex; flex-direction: column; gap: 10px; }
+.plan h3 { margin: 0; font: 800 22px/1.1 var(--display); color: var(--text); }
+.plan .for { font-size: 14px; color: var(--text-3); }
+.plan ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 6px; font-size: 15px; color: var(--text-2); }
+.plan li::before { content: "✓ "; color: var(--done); }
+.plan li.later::before { content: "· "; color: var(--text-3); }
+.plan li.later { color: var(--text-3); }
+.plan.hl { border-color: var(--violet); }
+.faq { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px 28px; }
+.faq details { border-bottom: 1px solid var(--line); padding: 12px 0; }
+.faq summary { cursor: pointer; font-weight: 600; color: var(--text); list-style: none; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: " +"; color: var(--text-3); }
+.faq details[open] summary::after { content: " −"; }
+.faq details p { margin-top: 8px; font-size: 15px; }
+.proof { font: 500 13px/1.4 var(--mono); color: var(--text-3); }
+@media (max-width: 900px) { .plans, .faq { grid-template-columns: 1fr; } .wide .panel { padding: 20px; } }
+/* keys */
+kbd { font: 500 13px/1 var(--mono); color: var(--lilac); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 6px; padding: 3px 7px; background: var(--ink-2); }
+/* hero option picker (unused) */
+.picker {
+  position: fixed; z-index: 45; left: max(16px, env(safe-area-inset-left, 0px)); bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+  display: flex; align-items: center; gap: 4px; padding: 5px; border-radius: 10px;
+  background: rgba(15,11,25,.92); border: 1px solid var(--line); font: 500 13px/1 var(--body); color: var(--text-3);
+}
+.picker span { padding: 0 8px; }
+.picker button { font: 600 13px/1 var(--body); color: var(--text-2); background: transparent; border: 0; border-radius: 7px; padding: 9px 12px; cursor: pointer; }
+.picker button[aria-pressed="true"] { background: var(--violet); color: #fff; }
+.picker button:focus-visible { outline: 2px solid var(--lilac); outline-offset: 2px; }
+
+.dock { display: none; }
+@media (max-width: 900px) {
+  .navlinks { display: none; }
+  .scene { min-height: 0; padding-block: 34vh 12vh; align-items: flex-end; }
+  .hero { min-height: 92vh; padding-block: 38vh 8vh; }
+  .panel { max-width: none; padding: 20px; border-radius: 12px; background: rgba(15,11,25,.82); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px); border: 1px solid var(--line); }
+  .hero .panel { background: rgba(15,11,25,.66); }
+  body { font-size: 16px; }
+  .lede { font-size: 18px; }
+  .extras { grid-template-columns: 1fr; }
+  .al-c .panel { display: flex; padding: 20px; }
+  .dock {
+    display: flex; position: fixed; z-index: 35; left: 0; right: 0; bottom: 0;
+    padding-block: 10px calc(12px + env(safe-area-inset-bottom, 0px));
+    padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+    background: linear-gradient(to top, rgba(15,11,25,.96) 65%, rgba(15,11,25,0));
+  }
+  .dock .btn { width: 100%; }
+  .picker { bottom: calc(84px + env(safe-area-inset-bottom, 0px)); }
+  footer { padding-bottom: 150px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .grain { animation: none; }
+  .btn { transition: none; }
+}
+</style>
+
+<canvas id="stage" aria-hidden="true"></canvas>
+<div class="grain" aria-hidden="true"></div>
+<div class="grain coarse" aria-hidden="true"></div>
+<div class="grain flat" aria-hidden="true"></div>
+<div class="vignette" aria-hidden="true"></div>
+
+<nav>
+  <a class="logo" href="#top" aria-label="Gyro home">
+    <svg viewBox="100 100 824 824" aria-hidden="true"><defs><linearGradient id="lg" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="#8A68F0"/><stop offset=".5" stop-color="#4F1FC4"/><stop offset="1" stop-color="#170838"/></linearGradient></defs><rect x="100" y="100" width="824" height="824" rx="185" fill="url(#lg)"/><g transform="rotate(-22 512 512)"><circle cx="512" cy="512" r="230" fill="none" stroke="#E7DBFF" stroke-width="46"/><rect x="494" y="206" width="36" height="612" rx="18" fill="#fff"/><ellipse cx="512" cy="540" rx="210" ry="74" fill="#B9A3F5"/><ellipse cx="512" cy="512" rx="210" ry="74" fill="#fff"/><path d="M282 512 A230 230 0 0 0 742 512" fill="none" stroke="#E7DBFF" stroke-width="46"/><circle cx="512" cy="204" r="34" fill="#fff"/><circle cx="512" cy="820" r="34" fill="#fff"/></g><path d="M750 226 C756 268 772 284 814 290 C772 296 756 312 750 354 C744 312 728 296 686 290 C728 284 744 268 750 226 Z" fill="#fff"/></svg>
+    Gyro
+  </a>
+  <div class="navlinks"><a href="#grid">Grid</a><a href="#keys">Keyboard</a><a href="#team">Share</a><a href="#tasks">Tasks</a><a href="#coach">Insights</a><a href="#plans">Pricing</a></div>
+  <a class="btn btn-primary btn-sm" href="#get">Request access</a>
+</nav>
+
+<main id="top">
+  <section class="scene hero on" data-scene="0" data-hero="m">
+    <div class="inner"><div class="panel">
+      <h1>Run ten Claudes. Answer only the one that needs you.</h1>
+      <p class="lede">Every Claude Code and Codex session on one screen, colored by what it's doing. Orange means your turn. The rest keeps working.</p>
+      <div class="ctas">
+        <a class="btn btn-primary" href="#get">Request access</a>
+        <a class="btn btn-ghost" href="#pile">See how it works</a>
+      </div>
+      <p class="small">For Mac and Linux. Works with the Claude Code or Codex you already use. Setup installs what's missing.</p>
+    </div></div>
+  </section>
+
+  <section class="scene al-r" id="pile" data-scene="1">
+    <div class="inner"><div class="panel">
+      <h2>Ten terminals. Which one is waiting on you?</h2>
+      <p>Working, stuck on a yes or no, or done an hour ago? In plain terminals you click through every window to find out, and keep it all in your head.</p>
+    </div></div>
+  </section>
+
+  <section class="scene" id="grid" data-scene="2">
+    <div class="inner"><div class="panel">
+      <h2>One color tells you where to look.</h2>
+      <p>Only what needs you lights up. It moves to the top of the sidebar and says why: a question, a permission, a usage limit. Everything else stays quiet, so many sessions never turn into noise.</p>
+      <div class="legend">
+        <span style="--c:var(--work)"><i></i>Working</span>
+        <span style="--c:var(--wait)"><i></i>Needs you</span>
+        <span style="--c:var(--done)"><i></i>Done, your turn</span>
+      </div>
+      <p class="small">Each task gets its own workspace: a copy of your project on its own branch, so sessions never overwrite each other.</p>
+    </div></div>
+  </section>
+
+  <section class="scene al-r" id="keys" data-scene="3">
+    <div class="inner"><div class="panel">
+      <h2>Fast from the keyboard. Calm as a chat.</h2>
+      <p>Read each session as a chat or as its terminal. Jump straight to the next one that needs you, see every workspace at once, and review the changes, without touching the mouse.</p>
+      <dl class="vs">
+        <dt><kbd>⌘J</kbd></dt><dd>next session that needs you</dd>
+        <dt><kbd>⌘⇧A</kbd></dt><dd>every workspace at once, in its own color</dd>
+        <dt><kbd>⌘D</kbd></dt><dd>changes: diff, commit, push, pull request</dd>
+        <dt><kbd>⌘K</kbd></dt><dd>switch to anything by name</dd>
+        <dt><kbd>⌥⌘T</kbd></dt><dd>bring back a session you closed</dd>
+      </dl>
+      <p class="small">Arrow keys move through the sidebar. Drag one tile onto another and that Claude briefs the other. Hold a key and talk (Mac). Linux has its own keys for each.</p>
+    </div></div>
+  </section>
+
+  <section class="scene al-c" id="talk" data-scene="4">
+    <div class="inner"><div class="panel">
+      <h2>Your Claudes sort it out between themselves.</h2>
+      <p>Two sessions in the same file? They message each other, agree who goes first, and line up their releases. You skip the merge conflict.</p>
+      <div class="thread">
+        <div class="msg" style="--c:#D46BD0"><b>Flaky tests to Login fix</b>I'm also in store.js, only line 520. You land first.</div>
+        <div class="msg r" style="--c:#5B9BF5"><b>Login fix to Flaky tests</b>Pushed. Rebase on mine and go.</div>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="scene al-r" id="awake" data-scene="5">
+    <div class="inner"><div class="panel">
+      <h2>Close the lid. Claude keeps working.</h2>
+      <p>Gyro keeps your Mac awake while Claude works, even with the lid closed. The screen goes dark. When the last session finishes, it sleeps.</p>
+      <dl class="vs">
+        <dt>Lid closed</dt><dd>Claude keeps working</dd>
+        <dt>Last one done</dt><dd>the computer can sleep again</dd>
+        <dt>Battery low</dt><dd>sleeps, so it never runs flat</dd>
+        <dt>Usage limit</dt><dd>waits, and says when it resets</dd>
+      </dl>
+      <p class="small">Lid-closed mode is for macOS and needs a one-time setup. On Linux, Gyro keeps the computer awake while Claude works.</p>
+    </div></div>
+  </section>
+
+  <section class="scene" id="night" data-scene="6">
+    <div class="inner"><div class="panel">
+      <h2>Pick tasks in the evening. Review the work in the morning.</h2>
+      <p>Start the night shift and go home. Bugs go first. In the morning, one report shows what's ready and what needs you.</p>
+      <div class="report">
+        <span class="h">Morning report, 07:30</span>
+        <div><span>#212 Login redirect</span><em>ready to review</em></div>
+        <div><span>#208 Flaky auth test</span><em>ready to review</em></div>
+        <div><span>#199 Rename tabs</span><span class="w">needs you</span></div>
+      </div>
+      <p class="small">Optional: run the night shift in Claude Code cloud sessions, so your computer can sleep too.</p>
+    </div></div>
+  </section>
+
+  <section class="scene al-c" id="cloud" data-scene="7">
+    <div class="inner"><div class="panel">
+      <h2>Leaving? Send the work to the cloud.</h2>
+      <p>Finish in cloud hands any workspace to a Claude Code cloud session. It keeps going without your computer. Bring it back when you're ready.</p>
+    </div></div>
+  </section>
+
+  <section class="scene" id="team" data-scene="8">
+    <div class="inner"><div class="panel">
+      <h2>Share a page, or a whole session, with one link.</h2>
+      <p>Claude makes a page, a report or a picture, and it lands in your team's Artifacts. Your teammates see it, pin comments on it, and every Claude on the team can read it and build on it.</p>
+      <div class="insight"><b>Public link</b>Share any artifact with anyone, no Gyro or GitHub needed. It's checked for secrets first, and Stop sharing takes it down.</div>
+      <div class="insight"><b>Hand off</b>Send the branch, a note and the whole conversation as a link, or type @name take this over. Your teammate picks up right where you left off.</div>
+      <div class="insight"><b>Ask a teammate</b>Type @name in the chat box to ask a teammate on their own computer. Their answer goes straight to your Claude.</div>
+      <div class="insight"><b>Teams</b>See which teammate has a Claude on which task, so nobody does the same work twice.</div>
+    </div></div>
+  </section>
+
+  <section class="scene al-r" id="tasks" data-scene="9">
+    <div class="inner"><div class="panel">
+      <h2>Ask for the board you want. Claude builds it.</h2>
+      <p>A kanban, a content calendar, a sales pipeline, or something only you need. Tell Claude what columns, fields and rules you want, try it, then Keep or Discard. Press Start on any task and Claude begins in its own workspace, prompt already written.</p>
+      <div class="insight"><b>Get it ready</b>Claude asks only the questions it can't answer alone, before it starts. Your GitHub issues sit on the same board.</div>
+    </div></div>
+  </section>
+
+  <section class="scene" id="coach" data-scene="10">
+    <div class="inner"><div class="panel">
+      <h2>Get better at prompting every week.</h2>
+      <p>Insights shows where Claude got stuck, the conversations worth a second look, and one thing to try next. A weekly report can land in your inbox.</p>
+      <div class="insight"><b>This week</b>Tasks where you named the file up front needed 1 follow-up instead of 3. Try it on "fix the flaky test".</div>
+    </div></div>
+  </section>
+
+  <section class="scene al-c" id="setup" data-scene="11">
+    <div class="inner"><div class="panel">
+      <h2>Good habits, set up for you.</h2>
+      <p>Gyro checks each project against good practice for what it's for, code or not. Fix asks you a few questions, then Claude makes the change for you to review.</p>
+      <ul class="checks">
+        <li>Project notes Claude reads first</li>
+        <li>A test command, so Claude checks its own work</li>
+        <li>Secrets and risky commands blocked</li>
+        <li>Claude in Chrome, so Claude can use your browser</li>
+      </ul>
+      <div class="insight"><b>Make it yours</b>Pick how Claude talks, how much it asks before it acts, and your fonts, layout and keys.</div>
+    </div></div>
+  </section>
+
+  <section class="scene al-r" id="private" data-scene="12">
+    <div class="inner"><div class="panel">
+      <h2>Your code stays on your computer.</h2>
+      <p>Claude runs on your machine with your own Claude Code. Gyro's account only knows your plan, your team and which task someone is on. Never your code, your conversations or your keys.</p>
+      <ul class="checks">
+        <li>Team artifacts live in your own GitHub repo</li>
+        <li>Public links only when you click Share publicly</li>
+        <li>Sign in with GitHub or email</li>
+      </ul>
+    </div></div>
+  </section>
+
+
+  <section class="scene wide" id="plans">
+    <div class="inner"><div class="panel">
+      <h2>Free on your computer. Pay for what runs beyond it.</h2>
+      <p>Everything on your own computer is free, and stays free. Pro and Team add what Gyro's server does for you. Paid plans start soon; until then every plan is free.</p>
+      <div class="plans">
+        <div class="plan">
+          <h3>Free</h3><span class="for">For you, on your computer</span>
+          <ul>
+            <li>Unlimited sessions, workspaces and projects</li>
+            <li>Chat, terminal, Overview, Changes</li>
+            <li>Night shift on your computer or in Claude Code cloud sessions</li>
+            <li>Task boards, Artifacts, Hand off</li>
+            <li>Insights and project checks</li>
+            <li>Public links</li>
+          </ul>
+        </div>
+        <div class="plan hl">
+          <h3>Pro</h3><span class="for">€10 a month</span>
+          <ul>
+            <li>Everything in Free</li>
+            <li>Phone alerts when a session needs you</li>
+            <li>An alert when your computer goes quiet mid-night</li>
+            <li>Your tasks on every computer</li>
+            <li>See how often each public link was opened</li>
+          </ul>
+        </div>
+        <div class="plan">
+          <h3>Team</h3><span class="for">€20 a seat a month</span>
+          <ul>
+            <li>Everything in Pro</li>
+            <li>See who has a Claude on which task</li>
+            <li>Night shift reports shared with the team</li>
+            <li>Ask a teammate to review</li>
+            <li>A year of the team's nights, month by month</li>
+            <li>Admins see who joined, left or changed role</li>
+          </ul>
+        </div>
+      </div>
+      <p class="small">Prices before VAT. Paddle handles the payment, the tax and your receipt.</p>
+    </div></div>
+  </section>
+
+  <section class="scene wide" id="faq">
+    <div class="inner"><div class="panel">
+      <h2>Questions</h2>
+      <div class="faq">
+        <details><summary>Does my code leave my computer?</summary><p>No. Claude runs on your machine with your own Claude Code. Gyro's account holds your plan, your team and which task someone is on, never code, conversations or keys. A public link copies one artifact, and only when you click Share publicly.</p></details>
+        <details><summary>Do I need to be a developer?</summary><p>No. Read each session as a chat, start from a content calendar or sales board, and Setup installs what's missing. Start from a new folder and Gyro sets it up for you.</p></details>
+        <details><summary>Which AI does it use?</summary><p>The Claude Code or Codex you already have, with your own subscription or key. Gyro never sees your Claude login.</p></details>
+        <details><summary>Can my team work together across computers?</summary><p>Yes. Hand a live session to a teammate, @ a teammate to ask a question, share artifacts every Claude on the team can read, and see who is on which task.</p></details>
+        <details><summary>Does it work on Windows?</summary><p>Not yet. Gyro runs on Mac (Apple silicon) and Linux.</p></details>
+        <details><summary>What does it cost?</summary><p>Everything on your own computer is free. Pro is €10 a month and Team €20 a seat a month, once paid plans start; until then every plan is free.</p></details>
+        <details><summary>How do I get it?</summary><p>Request access and we'll send you a download link. We let people in a few at a time.</p></details>
+      </div>
+    </div></div>
+  </section>
+
+  <section class="scene final" id="get" data-scene="13">
+    <div class="inner"><div class="panel">
+      <h2>Give your next ten tasks to ten Claudes.</h2>
+      <p>Bring your projects and the Claude Code or Codex you already use.</p>
+      <div class="ctas">
+        <a class="btn btn-primary" href="mailto:mathias.randruut@gmail.com?subject=Gyro%20access&amp;body=Hi%2C%20I%27d%20like%20to%20try%20Gyro.%0A%0AWhat%20I%27d%20use%20it%20for%3A%0A%0AMac%20or%20Linux%3A%0A" data-request><span>Request access</span></a>
+      </div>
+      <p class="small">We let people in a few at a time. Setup installs what's missing, and Gyro updates itself.</p>
+      <p class="proof">Built with Gyro: 88 releases so far, each made by Claude sessions running side by side in it.</p>
+    </div></div>
+  </section>
+</main>
+
+<footer><span>Gyro, built with Gyro</span><span>macOS and Linux</span></footer>
+
+<div class="dock"><a class="btn btn-primary" href="#get">Request access</a></div>
+
+<script src="three.min.js"></script>
+<script src="gsap.min.js"></script>
+<script src="ScrollTrigger.min.js"></script>
+<script>
+(function () {
+  let hero = 'm';
+  const heroes = [...document.querySelectorAll('[data-hero]')];
+  const pickBtns = [...document.querySelectorAll('[data-pick]')];
+  let onHeroChange = () => {};
+  function setHero(h) {
+    if (!['m','b','c'].includes(h)) h = 'm';
+    hero = h;
+    heroes.forEach(el => el.classList.toggle('on', el.dataset.hero === h));
+    pickBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.pick === h)));
+    onHeroChange();
+  }
+  pickBtns.forEach(b => b.addEventListener('click', () => { try { history.replaceState(null, '', '#hero-' + b.dataset.pick); } catch (e) {} setHero(b.dataset.pick); scrollTo({ top: 0 }); }));
+  setHero((location.hash.match(/^#hero-([mbc])$/) || [])[1] || 'm');
+
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // Copy panels drift a little against the scroll (transform only, always visible).
+  if (window.gsap && window.ScrollTrigger && !reduce) {
+    gsap.registerPlugin(ScrollTrigger);
+    document.querySelectorAll('.scene:not(.hero) .panel').forEach(p => {
+      gsap.fromTo(p, { y: 70 }, { y: -40, ease: 'none', scrollTrigger: { trigger: p, start: 'top bottom', end: 'bottom top', scrub: true } });
+    });
+  }
+
+  const canvas = document.getElementById('stage');
+  let renderer;
+  try {
+    if (!window.THREE) throw new Error('no three');
+    renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+  } catch (e) {
+    canvas.remove();
+    const f = document.createElement('div'); f.className = 'fallback-glow'; document.body.prepend(f);
+    return;
+  }
+
+  // ---------- setup ----------
+  const scene = new THREE.Scene();
+  const BG_DAY = new THREE.Color('#0E0A18'), BG_NIGHT = new THREE.Color('#05030A');
+  scene.fog = new THREE.Fog(0x0E0A18, 14, 34);
+  const camera = new THREE.PerspectiveCamera(40, 1, 0.1, 100);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+
+  scene.add(new THREE.AmbientLight(0xffffff, 0.55));
+  const key = new THREE.DirectionalLight(0xffffff, 0.9); key.position.set(3, 5, 8); scene.add(key);
+  const rim = new THREE.PointLight(0x8A68F0, 2.2, 30); rim.position.set(-6, 2, 4); scene.add(rim);
+  const cyan = new THREE.PointLight(0x62CDEB, 0.9, 30); cyan.position.set(6, -4, 5); scene.add(cyan);
+
+  let rnd = 7; const R = () => (rnd = (rnd * 16807) % 2147483647) / 2147483647;
+
+  function grainCanvas(w, h, draw) {
+    const c = document.createElement('canvas'); c.width = w; c.height = h;
+    const x = c.getContext('2d'); draw(x, w, h);
+    const img = x.getImageData(0, 0, w, h), d = img.data;
+    for (let i = 0; i < d.length; i += 4) { const n = (Math.random() - .5) * 38; d[i] += n; d[i+1] += n; d[i+2] += n; }
+    x.putImageData(img, 0, 0);
+    return c;
+  }
+  function glowTexture(color) {
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const x = c.getContext('2d'); const g = x.createRadialGradient(128,128,0,128,128,128);
+    g.addColorStop(0, color); g.addColorStop(.35, color.replace('1)', '.35)')); g.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = g; x.fillRect(0,0,256,256);
+    return new THREE.CanvasTexture(c);
+  }
+  const glowLilac = glowTexture('rgba(201,181,255,1)');
+
+  // ---------- the icon, in 3D ----------
+  const icon = new THREE.Group(); scene.add(icon);
+  const S = 4.12, rr = 0.925;
+  const sq = new THREE.Shape();
+  sq.moveTo(-S/2 + rr, -S/2); sq.lineTo(S/2 - rr, -S/2); sq.quadraticCurveTo(S/2, -S/2, S/2, -S/2 + rr);
+  sq.lineTo(S/2, S/2 - rr); sq.quadraticCurveTo(S/2, S/2, S/2 - rr, S/2); sq.lineTo(-S/2 + rr, S/2);
+  sq.quadraticCurveTo(-S/2, S/2, -S/2, S/2 - rr); sq.lineTo(-S/2, -S/2 + rr); sq.quadraticCurveTo(-S/2, -S/2, -S/2 + rr, -S/2);
+  const faceTex = new THREE.CanvasTexture(grainCanvas(512, 512, (x, w, h) => {
+    const g = x.createLinearGradient(0, 0, w * .35, h); g.addColorStop(0, '#8A68F0'); g.addColorStop(.5, '#4F1FC4'); g.addColorStop(1, '#170838');
+    x.fillStyle = g; x.fillRect(0, 0, w, h);
+    const halo = x.createRadialGradient(w/2, h/2, 0, w/2, h/2, w*.45); halo.addColorStop(0, 'rgba(233,221,255,.5)'); halo.addColorStop(1, 'rgba(233,221,255,0)');
+    x.fillStyle = halo; x.fillRect(0, 0, w, h);
+    const vig = x.createRadialGradient(w/2, h*.45, w*.38, w/2, h*.45, w*.72); vig.addColorStop(0, 'rgba(5,1,15,0)'); vig.addColorStop(1, 'rgba(5,1,15,.55)');
+    x.fillStyle = vig; x.fillRect(0, 0, w, h);
+  }));
+  faceTex.flipY = true;
+  faceTex.repeat.set(1 / S, 1 / S); faceTex.offset.set(.5, .5);
+  const sqGeo = new THREE.ExtrudeGeometry(sq, { depth: .55, bevelEnabled: true, bevelThickness: .14, bevelSize: .12, bevelSegments: 6, curveSegments: 24 });
+  sqGeo.translate(0, 0, -.55);
+  const sqMesh = new THREE.Mesh(sqGeo, [
+    new THREE.MeshStandardMaterial({ map: faceTex, roughness: .55, metalness: .1 }),
+    new THREE.MeshStandardMaterial({ color: 0x3A16A0, roughness: .4, metalness: .3, emissive: 0x1a0848 })
+  ]);
+  icon.add(sqMesh);
+
+  // the gyroscope: a ring, a spinning rotor on an axle with ball caps, tilted 22 degrees like the app icon
+  const chrome = new THREE.MeshStandardMaterial({ color: 0xF4EEFF, emissive: 0xC9B5FF, emissiveIntensity: .35, metalness: .55, roughness: .28 });
+  const rotorMat = new THREE.MeshStandardMaterial({ color: 0xFFFFFF, emissive: 0xB9A3F5, emissiveIntensity: .3, metalness: .4, roughness: .3 });
+  const gyro = new THREE.Group(); gyro.position.z = 1.05; gyro.rotation.z = -22 * Math.PI / 180; gyro.scale.setScalar(.82); icon.add(gyro);
+  gyro.add(new THREE.Mesh(new THREE.TorusGeometry(1.15, .115, 24, 96), chrome));
+  gyro.add(new THREE.Mesh(new THREE.CylinderGeometry(.07, .07, 3.06, 20), chrome));
+  const rotor = new THREE.Group(); gyro.add(rotor);
+  rotor.add(new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, .26, 64), rotorMat));
+  const notch = new THREE.Mesh(new THREE.BoxGeometry(.5, .27, .05), new THREE.MeshStandardMaterial({ color: 0x8A68F0, roughness: .5 }));
+  notch.position.set(.7, 0, 0); rotor.add(notch);
+  [1.53, -1.53].forEach(y => { const cap = new THREE.Mesh(new THREE.SphereGeometry(.15, 24, 24), chrome); cap.position.y = y; gyro.add(cap); });
+  const sparkle = new THREE.Shape();
+  sparkle.moveTo(0, .32); sparkle.quadraticCurveTo(.03, .03, .32, 0); sparkle.quadraticCurveTo(.03, -.03, 0, -.32); sparkle.quadraticCurveTo(-.03, -.03, -.32, 0); sparkle.quadraticCurveTo(-.03, .03, 0, .32);
+  const spark = new THREE.Mesh(new THREE.ExtrudeGeometry(sparkle, { depth: .08, bevelEnabled: false }), new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xC9B5FF, emissiveIntensity: .55, roughness: .3 }));
+  spark.position.set((750 - 512) / 200, -(290 - 512) / 200, .15); icon.add(spark);
+  const iconGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowLilac, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .8 }));
+  iconGlow.scale.set(6.5, 6.5, 1); iconGlow.position.z = .5; icon.add(iconGlow);
+  const iconBack = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowLilac, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: .35, color: 0x8A68F0 }));
+  iconBack.scale.set(12, 12, 1); iconBack.position.z = -1.2; icon.add(iconBack);
+
+  // ---------- tiles (terminal windows that become Gyro tiles) ----------
+  const TILES = [
+    { name: 'Login fix',    c: '#5B9BF5', task: 'fix the login redirect', file: 'src/store.js',     t: '#212 Login redirect' },
+    { name: 'Flaky tests',  c: '#D46BD0', task: 'flaky test in auth',     file: 'tests/auth.mjs',   t: '#208 Flaky auth test' },
+    { name: 'Ticket match', c: '#E8C547', task: 'ticket matching',        file: 'src/tickets.js',   t: '#204 Ticket matching' },
+    { name: 'Staging base', c: '#B6DB5A', task: 'add staging branch',     file: 'electron/git.cjs', t: '#201 Staging base' },
+    { name: 'Rename tabs',  c: '#F2B8C6', task: 'rename tabs',            file: 'Sidebar.jsx',      t: '#199 Rename tabs' },
+    { name: 'Linux build',  c: '#9877F4', task: 'linux build',            file: 'package.json',     t: '#187 Linux build' },
+    { name: 'Voice input',  c: '#62CDEB', task: 'hold to talk',           file: 'src/voice.js',     t: '#176 Voice input' },
+    { name: 'Usage meter',  c: '#FF8A65', task: 'usage widget',           file: 'Header.jsx',       t: '#171 Usage meter' },
+    { name: 'Docs pass',    c: '#C9B5FF', task: 'tidy the docs',          file: 'docs/COPY.md',     t: '#165 Docs pass' },
+  ];
+  const TW = 2.4, TH = 1.55, CW = 600, CH = 388;
+  const STATUS = { work: ['Working', '#62CDEB'], wait: ['Needs you', '#F0A43A'], done: ['Your turn', '#3FBF95'], msg: ['Messaging', '#C9B5FF'], night: ['Night shift', '#62CDEB'], pr: ['PR ready', '#3FBF95'], ticket: ['From a task', '#C9B5FF'], coach: ['Coaching', '#C9B5FF'], cloud: ['In the cloud', '#62CDEB'], handoff: ['Handed off', '#C9B5FF'], artifact: ['Shared', '#3FBF95'], setup: ['Set up', '#3FBF95'] };
+
+  function rrect(x, X, Y, w, h, r) { x.beginPath(); x.moveTo(X + r, Y); x.arcTo(X + w, Y, X + w, Y + h, r); x.arcTo(X + w, Y + h, X, Y + h, r); x.arcTo(X, Y + h, X, Y, r); x.arcTo(X, Y, X + w, Y, r); x.closePath(); }
+  function linesFor(t, s, i) {
+    switch (s) {
+      case 'work': return ['Editing ' + t.file, '+ 42  − 7', '▍'];
+      case 'wait': return ['Run git fetch origin?', '[ Allow ]   Don’t allow'];
+      case 'done': return ['3 files changed', 'tests pass  ✓'];
+      case 'msg': return i === 0 ? ['→ Flaky tests:', 'Pushed. Rebase on mine.'] : i === 1 ? ['→ Login fix:', 'Line 520 only. You first.'] : ['→ Linux build:', 'Waiting for your release.'];
+      case 'night': return ['02:14 · ' + t.t.split(' ')[0], 'working while you sleep'];
+      case 'pr': return ['PR opened 03:41', t.t];
+      case 'ticket': return [t.t, 'Start → workspace ready'];
+      case 'handoff': return ['Hand off → link copied', 'branch · note · conversation', 'Sam opened it, 14:02'];
+      case 'artifact': return ['Shared to Artifacts:', i === 1 ? 'test-report.html' : 'release-notes.md'];
+      case 'cloud': return ['Running in a cloud session', 'Bring back when ready'];
+      case 'coach': return ['Tip: name the file first', '3 follow-ups → 1', 'on "' + t.task + '"'];
+      case 'setup': return ['✓ project notes', '✓ test command', '✓ secrets blocked'];
+    }
+    return [];
+  }
+  const texCache = {};
+  function tileTexture(i, s) {
+    const k = i + '|' + s; if (texCache[k]) return texCache[k];
+    const t = TILES[i];
+    const c = document.createElement('canvas'); c.width = CW; c.height = CH; const x = c.getContext('2d');
+    if (s === 'term') {
+      rrect(x, 2, 2, CW - 4, CH - 4, 18); x.fillStyle = '#26262B'; x.fill(); x.strokeStyle = '#4A4A52'; x.lineWidth = 3; x.stroke();
+      x.save(); rrect(x, 2, 2, CW - 4, 50, 18); x.clip(); x.fillStyle = '#38383E'; x.fillRect(0, 0, CW, 52); x.restore();
+      ['#6b6b72','#6b6b72','#6b6b72'].forEach((col, j) => { x.beginPath(); x.arc(30 + j * 24, 27, 7, 0, 7); x.fillStyle = col; x.fill(); });
+      x.fillStyle = '#9a9aa2'; x.font = '500 22px "JetBrains Mono", Menlo, monospace'; x.fillText('zsh — ' + (i % 2 ? 'codex' : 'claude'), 220, 35);
+      x.fillStyle = '#8a8a93'; x.font = '400 24px "JetBrains Mono", Menlo, monospace';
+      x.fillText('> ' + t.task + '…', 28, 104); x.fillText(i % 3 === 0 ? '  Do you want to proceed?' : i % 3 === 1 ? '  Editing ' + t.file : '  Done.', 28, 144);
+      x.fillStyle = '#5c5c64'; x.fillText('  ' + '░'.repeat(8 + (i * 3) % 11), 28, 184);
+    } else {
+      const [label, sc] = STATUS[s];
+      const ring = s === 'wait' ? '#F0A43A' : (s === 'done' || s === 'pr') ? '#3FBF95' : t.c;
+      rrect(x, 3, 3, CW - 6, CH - 6, 20); x.fillStyle = '#100C1C'; x.fill();
+      x.save(); rrect(x, 3, 3, CW - 6, CH - 6, 20); x.clip();
+      x.fillStyle = t.c; x.fillRect(0, 0, CW, 8);
+      x.globalAlpha = .2; x.fillRect(0, 8, CW, 58); x.globalAlpha = 1;
+      x.restore();
+      x.lineWidth = (s === 'wait' || s === 'done' || s === 'pr') ? 6 : 3; x.strokeStyle = ring; rrect(x, 3, 3, CW - 6, CH - 6, 20); x.stroke();
+      x.beginPath(); x.arc(32, 38, 9, 0, 7); x.fillStyle = t.c; x.fill();
+      x.fillStyle = '#F1ECFA'; x.font = '600 27px "Instrument Sans", system-ui, sans-serif'; x.fillText(t.name, 52, 47);
+      x.font = '600 21px "Instrument Sans", system-ui, sans-serif';
+      const pw = x.measureText(label).width + 30; rrect(x, CW - pw - 20, 20, pw, 36, 18);
+      x.fillStyle = sc + '33'; x.fill(); x.fillStyle = sc; x.fillText(label, CW - pw - 5, 45);
+      x.font = '400 25px "JetBrains Mono", Menlo, monospace';
+      linesFor(t, s, i).forEach((ln, j) => {
+        x.fillStyle = j === 0 ? '#D9D2EA' : ln.startsWith('+') ? '#86D9B9' : ln.includes('Allow') ? '#F0A43A' : '#8E83A8';
+        x.fillText(ln, 28, 120 + j * 44);
+      });
+      x.fillStyle = '#5f5578'; x.font = '400 19px "JetBrains Mono", Menlo, monospace';
+      x.fillText('workspace/' + t.name.toLowerCase().replace(/ /g, '-') + ' · :' + (4101 + i), 28, CH - 30);
+    }
+    const tex = new THREE.CanvasTexture(c); tex.anisotropy = 4; texCache[k] = tex; return tex;
+  }
+
+  const tileGeo = new THREE.PlaneGeometry(TW, TH);
+  const glowGeo = new THREE.PlaneGeometry(TW * 1.55, TH * 1.8);
+  const tiles = TILES.map((t, i) => {
+    const g = new THREE.Group();
+    const glow = new THREE.Mesh(glowGeo, new THREE.MeshBasicMaterial({ map: glowLilac, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0, color: new THREE.Color(t.c) }));
+    glow.position.z = -.05; g.add(glow);
+    const m = new THREE.Mesh(tileGeo, new THREE.MeshBasicMaterial({ map: tileTexture(i, 'term'), transparent: true }));
+    g.add(m); scene.add(g);
+    return { g, m, glow, state: 'term', rand: [R(), R(), R(), R()], cur: null };
+  });
+
+  // tickets that fly into tiles
+  function ticketTexture(i) {
+    const c = document.createElement('canvas'); c.width = 520; c.height = 170; const x = c.getContext('2d');
+    rrect(x, 3, 3, 514, 164, 18); x.fillStyle = '#221A36'; x.fill(); x.strokeStyle = '#4b3d72'; x.lineWidth = 3; x.stroke();
+    x.fillStyle = '#8E83A8'; x.font = '500 22px "JetBrains Mono", Menlo, monospace'; x.fillText(TILES[i].t.split(' ')[0] + ' · P' + (i % 3), 26, 48);
+    x.fillStyle = '#F1ECFA'; x.font = '600 28px "Instrument Sans", system-ui, sans-serif'; x.fillText(TILES[i].t.split(' ').slice(1).join(' '), 26, 92);
+    rrect(x, 26, 112, 132, 38, 10); x.fillStyle = '#8A68F0'; x.fill(); x.fillStyle = '#fff'; x.font = '600 21px "Instrument Sans", system-ui, sans-serif'; x.fillText('Start', 60, 138);
+    return new THREE.CanvasTexture(c);
+  }
+  const tickets = [0, 1, 2, 3, 4, 5].map(i => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(1.7, .555), new THREE.MeshBasicMaterial({ map: ticketTexture(i), transparent: true, opacity: 0, depthWrite: false }));
+    scene.add(m); return m;
+  });
+
+  // session-to-session arcs
+  const PAIRS = [[1, 0], [0, 1], [8, 5]];
+  const arcs = PAIRS.map(() => {
+    const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(48 * 3), 3));
+    const line = new THREE.Line(geo, new THREE.LineBasicMaterial({ color: 0xE9DDFF, transparent: true, opacity: 0 }));
+    const dot = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowLilac, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
+    dot.scale.set(.9, .9, 1); scene.add(line, dot); return { line, dot };
+  });
+
+  // night sky
+  const starGeo = new THREE.BufferGeometry(); const sp = new Float32Array(900 * 3);
+  for (let i = 0; i < 900; i++) { sp[i*3] = (R() - .5) * 60; sp[i*3+1] = (R() - .5) * 36; sp[i*3+2] = -8 - R() * 20; }
+  starGeo.setAttribute('position', new THREE.BufferAttribute(sp, 3));
+  const stars = new THREE.Points(starGeo, new THREE.PointsMaterial({ color: 0xE9DDFF, size: .07, transparent: true, opacity: 0, depthWrite: false }));
+  scene.add(stars);
+  const moon = new THREE.Mesh(new THREE.SphereGeometry(.85, 48, 48), new THREE.MeshStandardMaterial({ color: 0xEDE4FF, emissive: 0xB8A6F0, emissiveIntensity: .55, roughness: 1, transparent: true, opacity: 0 }));
+  const moonGlow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowLilac, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0 }));
+  moonGlow.scale.set(5, 5, 1); scene.add(moon, moonGlow);
+
+  // dust motes, always on (the "grainy air")
+  const dustGeo = new THREE.BufferGeometry(); const dp = new Float32Array(260 * 3);
+  for (let i = 0; i < 260; i++) { dp[i*3] = (R() - .5) * 26; dp[i*3+1] = (R() - .5) * 16; dp[i*3+2] = (R() - .5) * 10 - 2; }
+  dustGeo.setAttribute('position', new THREE.BufferAttribute(dp, 3));
+  const dust = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xC9B5FF, size: .035, transparent: true, opacity: .5, depthWrite: false }));
+  scene.add(dust);
+
+  // ---------- story keyframes (one per section) ----------
+  const LAYOUT = ['hero', 'pile', 'grid', 'focus', 'talk', 'lid', 'night', 'cloud', 'focus', 'grid', 'focus', 'grid', 'orbit', 'orbit'];
+  //            hero  pile  grid  focus talk  lid   night tix   ask   get
+  //            hero pile grid focus talk lid  night tix  coach setup ask  get
+  const ICON_X = [.9, 2.6, 3.6, 3.6, 3.6, 3.6, 3.6, 3.6, 3.6, 3.6, 3.6, 3.6, .9, .9];
+  const ICON_Y = [0, 2.4, 3.3, 3.3, 3.3, 3.3, 3.3, 3.3, 3.3, 3.3, 3.3, 3.3, 0, 0];
+  const ICON_Z = [0, -5, -9, -9, -9, -9, -9, -9, -9, -9, -9, -9, -.5, -.5];
+  const ICON_S = [.82, .45, .3, .3, .3, .3, .3, .3, .3, .3, .3, .3, .62, .66];
+  const TALK   = [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0];
+  const NIGHT  = [0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 0, 0, 0];
+  const TIX    = [0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0];
+  const SIDE   = [1, -1, 1, -1, 0, -1, 1, 0, 1, -1, 1, 0, -1, 1];
+  const UP     = [0, 0, 0, 0, 1.3, 0, 0, 0, 0, 0, 0, 1.3, 0, 0];
+  const GRAIN  = [1, 1.3, .9, 1, 1.05, 1.35, 1.5, 1, 1.05, 1, .95, 1.1, 1.2, 1.25];
+  const hold = f => { const t = Math.min(1, Math.max(0, (f - .22) / .56)); return t * t * (3 - 2 * t); };
+  function at(arr, s) { const a = Math.max(0, Math.min(arr.length - 1, Math.floor(s))), b = Math.min(arr.length - 1, a + 1); return arr[a] + (arr[b] - arr[a]) * hold(s - a); }
+
+  let wide = true, gx = 2.4, gxBase = 2.4, K = .78;
+  function layout(name, i, time) {
+    const col = i % 3, row = Math.floor(i / 3), u = K / .78, r = tiles[i].rand;
+    switch (name) {
+      case 'hero': {
+        const yo = wide ? 0 : 1.9;
+        if (hero === 'c') { const o = layout('orbit', i, time); o[1] += yo; return o; }
+        const G = layout('grid', i, time);
+        G[1] += yo; G[3] = .1; G[4] = wide ? -.32 : -.18; G[6] = K * (wide ? .9 : .9); if (wide) { G[0] = gx + .9 + (G[0] - gx) * .88; }
+        const P = layout('pile', i, time); P[1] += yo;
+        const m = morph(time);
+        return P.map((v, j) => v + (G[j] - v) * m);
+      }
+      case 'cloud': {
+        const G = layout('grid', i, time);
+        if (i % 3 !== 1) { G[1] += 1.6 + (i % 2) * .3; G[2] -= 4.5; G[6] *= .75; G[3] = .15; }
+        else { G[1] -= .4; }
+        return G;
+      }
+      case 'lid': {
+        const sx = K * (TW + .24), sy = K * (TH + .24), fold = -1.18, hy = -1.5 * sy;
+        const y0 = (1 - row) * sy - hy;
+        return [gx + (col - 1) * sx, hy + y0 * Math.cos(fold) - 1.1, -1 + y0 * Math.sin(-fold) * -1, fold, 0, 0, K, 1];
+      }
+      case 'scatter': { const a = i / 9 * Math.PI * 2 + .5; return [gx + Math.cos(a) * 7.5, Math.sin(a) * 3.8, -10 - r[0] * 5, (r[1] - .5) * .8, (r[2] - .5) * 1.2, (r[3] - .5) * .5, .9, .25]; }
+      case 'pile': return [gx + (r[0] - .5) * 3.6 * u, (r[1] - .5) * 2.6 * u, -1.2 + i * .16, 0, (r[2] - .5) * .55, (r[3] - .5) * .24, K * 1.05, 1];
+      case 'grid': case 'talk': case 'night': {
+        const sx = K * (TW + .24), sy = K * (TH + .24);
+        return [gx + (col - 1) * sx, (1 - row) * sy, name === 'night' ? -1.4 : 0, name === 'talk' ? -.12 : 0, name === 'talk' ? -.18 : 0, 0, K, 1];
+      }
+      case 'focus': {
+        if (i === 0) return [gx - 1.1 * u, .1 * u, .4, 0, .12, 0, K * 1.6, 1];
+        const j = i - 1, c = j % 2, rw = Math.floor(j / 2);
+        return [gx + (1.45 + c * 1.12) * u, (1.17 - rw * .78) * u, 0, 0, -.1, 0, K * .44, 1];
+      }
+      case 'orbit': { const a = i / 9 * Math.PI * 2 + time * .1, ox = wide ? .9 * (gx < 0 ? -1 : 1) : 0; return [gx + ox + Math.cos(a) * (wide ? 3.7 : 4.9 * u), Math.sin(a) * 2.9 * u, -2.2 + Math.sin(a) * 1.2, 0, -Math.cos(a) * .4, 0, K * .5, .85]; }
+    }
+  }
+  function morph(time) {
+    if (reduce) return 1;
+    const ph = (time % 7) / 7, sm = t => t * t * (3 - 2 * t);
+    return ph < .3 ? 0 : ph < .45 ? sm((ph - .3) / .15) : ph < .88 ? 1 : 1 - sm((ph - .88) / .12);
+  }
+  function stateFor(i, s, time) {
+    if (s < .5) {
+      if (hero !== 'c' && morph(time) < .5) return 'term';
+      return hero === 'c' ? ['done','work','done','wait','work','done','work','done','work'][i] : ['work','wait','done','work','work','done','work','wait','work'][i];
+    }
+    if (s < 1.5) return 'term';
+    const sec = Math.round(s);
+    if (sec === 2) return ['work','wait','done','work','work','done','work','wait','work'][i];
+    if (sec === 3) return ['work','work','done','wait','work','done','work','work','done'][i];
+    if (sec === 4) return (i === 0 || i === 1 || i === 8) ? 'msg' : ['', '', 'done', 'work', 'work', 'wait', 'work', 'done', ''][i];
+    if (sec === 5) return 'night';
+    if (sec === 6) { const n = Math.floor(Math.max(0, Math.min(1, (s - 5.75) / .6)) * 10); return i < n ? (i === 4 ? 'wait' : 'pr') : 'night'; }
+    if (sec === 7) return i % 3 === 1 ? 'work' : 'cloud';
+    if (sec === 8) return i === 0 ? 'handoff' : (i === 1 || i === 2) ? 'artifact' : 'work';
+    if (sec === 9) return i < 6 ? 'ticket' : 'work';
+    if (sec === 10) return i === 0 ? 'coach' : ['', 'done', 'work', 'done', 'work', 'done', 'work', 'done', 'work'][i];
+    if (sec === 11) return 'setup';
+    return ['done','done','work','done','work','done','done','work','done'][i];
+  }
+
+  // ---------- scroll → story position ----------
+  let sections = [];
+  let marks = [];
+  function measure() {
+    sections = [...document.querySelectorAll('[data-scene]')].filter(el => el.offsetParent !== null);
+    const vh = innerHeight;
+    marks = sections.map(el => { const r = el.getBoundingClientRect(); return r.top + scrollY + Math.min(r.height, vh * 1.4) / 2 - vh / 2; });
+    marks[0] = 0;
+  }
+  function storyTarget() {
+    const y = scrollY;
+    if (y <= marks[0]) return 0;
+    for (let i = 0; i < marks.length - 1; i++) if (y < marks[i + 1]) return i + (y - marks[i]) / Math.max(1, marks[i + 1] - marks[i]);
+    return marks.length - 1;
+  }
+
+  function resize() {
+    const w = innerWidth, h = innerHeight;
+    wide = w > 900; gxBase = wide ? Math.min(2.9, 1.2 + w / 900) : 0; gx = gxBase; K = wide ? .78 : .62;
+    camera.aspect = w / h; camera.position.z = wide ? 11 : 15.5; camera.updateProjectionMatrix();
+    renderer.setSize(w, h, false); measure();
+  }
+  addEventListener('resize', resize); resize();
+  addEventListener('load', measure);
+  if (document.fonts) document.fonts.ready.then(() => { Object.keys(texCache).forEach(k => delete texCache[k]); tiles.forEach(t => t.state = ''); tickets.forEach((m, i) => { m.material.map = ticketTexture(i); }); measure(); });
+
+  onHeroChange = () => { ICON_S[0] = hero === 'c' ? .82 : 0; measure(); };
+  onHeroChange();
+  let mx = 0, my = 0;
+  addEventListener('pointermove', e => { mx = e.clientX / innerWidth - .5; my = e.clientY / innerHeight - .5; });
+
+  // ---------- frame ----------
+  let s = 0, cmx = 0, cmy = 0; const clock = new THREE.Clock(); const tmpA = new THREE.Vector3(), tmpB = new THREE.Vector3(), tmpC = new THREE.Vector3();
+  const curve = new THREE.QuadraticBezierCurve3(tmpA, tmpC, tmpB);
+  let lastGrain = '';
+  function frame() {
+    const time = reduce ? 0 : clock.getElapsedTime();
+    const target = storyTarget();
+    s += reduce ? (target - s) : (target - s) * .085;
+    cmx += (mx - cmx) * .05; cmy += (my - cmy) * .05;
+
+    camera.position.x = cmx * .9; camera.position.y = -cmy * .6;
+    const side = at(SIDE, s), up = at(UP, s);
+    gx = gxBase * side;
+    camera.lookAt(gx * .15, 0, 0);
+    const g = at(GRAIN, s).toFixed(2);
+    if (g !== lastGrain) { lastGrain = g; document.documentElement.style.setProperty('--g', g); }
+
+    // icon
+    const iconYShift = wide ? 0 : 2.2;
+    icon.position.set(gx + at(ICON_X, s) * (wide ? (side < -.01 ? -1 : 1) : .35), at(ICON_Y, s) + up * .6 + (s < 1 ? iconYShift * (1 - s) : 0) + Math.sin(time * .9) * .12, at(ICON_Z, s));
+    const isc = at(ICON_S, s) * (wide ? 1 : .8); icon.scale.setScalar(Math.max(.0001, isc)); icon.visible = isc > .002;
+    icon.rotation.y = Math.sin(time * .45) * .35 + cmx * .6 + s * Math.PI * 2 * (s < 1 ? 1 : 0) * .5 + (s > 11.5 ? (s - 11.5) * Math.PI : 0);
+    icon.rotation.x = Math.cos(time * .5) * .08 + cmy * .3;
+    iconGlow.material.opacity = .42 + Math.sin(time * 2.2) * .1;
+    rotor.rotation.y = reduce ? 0 : time * 2.6;
+
+    // tiles
+    const a = Math.max(0, Math.min(13, Math.floor(s))), b = Math.min(13, a + 1), f = hold(s - a);
+    const talk = at(TALK, s), night = at(NIGHT, s), tix = at(TIX, s);
+    tiles.forEach((t, i) => {
+      const A = layout(LAYOUT[a], i, time), B = layout(LAYOUT[b], i, time);
+      const L = A.map((v, j) => v + (B[j] - v) * f);
+      t.g.position.set(L[0], L[1] + up + (s > 1.5 ? Math.sin(time * .8 + i) * .03 : 0), L[2]);
+      t.g.rotation.set(L[3], L[4], L[5]); t.g.scale.setScalar(L[6]);
+      t.m.material.opacity = L[7];
+      const st = stateFor(i, s, time);
+      if (st !== t.state) { t.state = st; t.m.material.map = tileTexture(i, st); t.m.material.needsUpdate = true; }
+      let gc = TILES[i].c, go = 0;
+      if (st === 'wait') { gc = '#F0A43A'; go = .75; }
+      else if (st === 'done' || st === 'pr') { gc = '#3FBF95'; go = .6; }
+      else if (st === 'setup') { gc = '#3FBF95'; go = .45; }
+      else if (st === 'work' || st === 'night' || st === 'msg' || st === 'ticket' || st === 'coach' || st === 'cloud' || st === 'handoff' || st === 'artifact') { gc = '#8A68F0'; go = .35 + .3 * (reduce ? .5 : (Math.sin(time * 2 + i) * .5 + .5)); }
+      t.glow.material.color.set(gc); t.glow.material.opacity += (go * L[7] - t.glow.material.opacity) * .1;
+    });
+
+    // arcs
+    arcs.forEach((arc, j) => {
+      const [p, q] = PAIRS[j];
+      const op = talk * (j === 2 ? .55 : 1);
+      arc.line.visible = arc.dot.visible = op > .01;
+      if (!arc.line.visible) return;
+      tmpA.copy(tiles[p].g.position); tmpB.copy(tiles[q].g.position);
+      tmpA.y += .45; tmpB.y += .45;
+      if (j === 1) { tmpA.y -= .9; tmpB.y -= .9; }
+      tmpC.copy(tmpA).add(tmpB).multiplyScalar(.5); tmpC.z += 2.6; tmpC.y += j === 1 ? -1 : 1.2;
+      const pos = arc.line.geometry.attributes.position;
+      for (let k = 0; k < 48; k++) { const v = curve.getPoint(k / 47); pos.setXYZ(k, v.x, v.y, v.z); }
+      pos.needsUpdate = true;
+      arc.line.material.opacity = op * .8;
+      const tt = ((time * .45 + j * .33) % 1);
+      arc.dot.position.copy(curve.getPoint(tt)); arc.dot.material.opacity = op;
+    });
+
+    // night
+    renderer.setClearColor(BG_DAY.clone().lerp(BG_NIGHT, night));
+    scene.fog.color.copy(BG_DAY).lerp(BG_NIGHT, night);
+    stars.material.opacity = night * .9;
+    stars.rotation.y = time * .01;
+    moon.material.opacity = night; moonGlow.material.opacity = night * .6;
+    moon.position.set(gx + (wide ? 3.6 : 1.6), (wide ? 3.1 : 4.6) - (1 - night) * 2, -3); moonGlow.position.copy(moon.position);
+    key.intensity = .9 - night * .5;
+
+    // tickets
+    tickets.forEach((m, i) => {
+      const p = Math.max(0, Math.min(1, tix * 1.5 - i * .08));
+      const e = 1 - Math.pow(1 - p, 3);
+      const tg = tiles[i].g.position;
+      m.position.set(-9 + (tg.x + 9) * e, (i - 2.5) * .8 * (1 - e) + (tg.y - .62 * K) * e, 2 * (1 - e) + (tg.z + .15) * e);
+      m.rotation.z = (1 - e) * (i % 2 ? .25 : -.2); m.rotation.y = (1 - e) * .6;
+      m.scale.setScalar((1 - e * .4) * (wide ? 1 : .8));
+      m.material.opacity = Math.min(1, tix * 2) * (p > 0 ? 1 : 0);
+      m.visible = m.material.opacity > .01;
+    });
+
+    dust.rotation.y = time * .015; dust.position.y = Math.sin(time * .2) * .2;
+
+    renderer.render(scene, camera);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+
+  // Request access is a plain mailto link (the final section); every other
+  // Request access button scrolls to it.
+})();
+</script>
+
+</body></html>
