@@ -11,7 +11,7 @@
      reaches this site's server: #plan=pro|team&uid=<account id>&email=…&team=<id>.
      Paddle is the merchant of record: the card, the address and the invoice
      stay with Paddle. The account and team ids go to Paddle as custom data,
-     so its webhook (supabase/functions/paddle-webhook) knows whose plan it is.
+     so its webhook (paddle-webhook, in the gyro-cloud repo) knows whose plan it is.
      Fill in PADDLE below once the Paddle account exists: a client-side token
      (public; test_… for the sandbox, live_… for real) and the two price ids. -->
 <style>
@@ -35,8 +35,10 @@
   <button id="again" hidden>Open the checkout again</button>
 </main>
 <script>
-  // Filled in once Paddle is set up. Empty: the page says payments aren't on.
-  var PADDLE = { token: '', prices: { pro: '', team: '' } };
+  // Paddle sandbox (test_ token, monthly prices; docs/ACCOUNT.md §4.2a). Swap
+  // for the live token and price ids when Gyro starts charging. Empty: the page
+  // says payments aren’t on.
+  var PADDLE = { token: 'test_9c60e0158cb7cf185106b6ae6bc', prices: { pro: 'pri_01m9g52w75qanrydmny59zbhrt', team: 'pri_01m9g51xm089yxxmbffpbbr31w' } };
   var NAMES = { pro: 'Gyro Pro', team: 'Gyro Team' };
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
