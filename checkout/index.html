@@ -32,22 +32,25 @@
   <p id="say">Opening the checkout…</p>
   <form id="buy" hidden novalidate>
     <p>
-      <label><input id="monthly" type="radio" name="period" value="month" checked>Monthly <span id="pmonth"></span></label>
-      <label><input id="yearly" type="radio" name="period" value="year">Yearly <span id="pyear"></span>: two months free</label>
+      <label><input id="monthly" type="radio" name="period" value="month" checked>Monthly: <span id="pmonth">half price for your first month</span></label>
+      <label><input id="yearly" type="radio" name="period" value="year">Yearly: <span id="pyear">two months free</span></label>
     </p>
     <div id="seats" hidden>
       <p>Seats to add: one for each teammate who doesn’t have one yet. Your team has <span id="size"></span>.</p>
       <p><input id="n" type="number" min="1" max="1000" step="1" required aria-label="Seats to add" oninput="this.setCustomValidity('')"></p>
     </div>
     <p><button type="submit">Continue to payment</button></p>
+    <p>Cancel any time.</p>
   </form>
   <button id="again" hidden>Open the checkout again</button>
 </main>
 <script>
   // Paddle sandbox (test_ token; docs/ACCOUNT.md §4.2a): each plan's monthly
-  // and yearly price. Swap for the live token and price ids when Gyro starts
-  // charging. Empty: the page says payments aren’t on.
-  var PADDLE = { token: 'test_9c60e0158cb7cf185106b6ae6bc', prices: { pro: { month: 'pri_01m9g52w75qanrydmny59zbhrt', year: 'pri_01m9g53466xk6dzhdrvj26nbbh' }, team: { month: 'pri_01m9g51xm089yxxmbffpbbr31w', year: 'pri_01m9g528p26dzwtcqfr09md923' } } };
+  // and yearly price, and the discount that makes the first month of a
+  // monthly plan half price (limited in Paddle to the two monthly prices,
+  // for one billing period). Swap for the live token, price ids and discount
+  // when Gyro starts charging. Empty: the page says payments aren’t on.
+  var PADDLE = { token: 'test_9c60e0158cb7cf185106b6ae6bc', prices: { pro: { month: 'pri_01m9g52w75qanrydmny59zbhrt', year: 'pri_01m9g53466xk6dzhdrvj26nbbh' }, team: { month: 'pri_01m9g51xm089yxxmbffpbbr31w', year: 'pri_01m9g528p26dzwtcqfr09md923' } }, firstMonth: 'dsc_01m9g6v4xvv7xbrmtdsn8585rx' };
   var NAMES = { pro: 'Gyro Pro', team: 'Gyro Team' };
   var UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -60,6 +63,7 @@
   var paid = false;
   var period = 'month';
   var PRICE = /^pri_[a-z0-9]{10,}$/;
+  var DISCOUNT = /^dsc_[a-z0-9]{10,}$/;
   var say = document.getElementById('say');
   var again = document.getElementById('again');
   document.getElementById('title').textContent = 'Get ' + NAMES[plan];
@@ -70,6 +74,7 @@
     if (plan === 'team') customData.team_id = team;
     Paddle.Checkout.open({
       items: [{ priceId: PADDLE.prices[plan][period], quantity: plan === 'team' ? seats : 1 }],
+      discountId: period === 'month' && DISCOUNT.test(PADDLE.firstMonth) ? PADDLE.firstMonth : undefined,
       // Team: the number asked on this page first (Gyro can't tell how many
       // of the team already have a seat), prefilled with the team's size.
       customer: /^[^\s@]+@[^\s@]+$/.test(email) ? { email: email } : undefined,
@@ -79,15 +84,25 @@
   }
 
   // Each choice's price in the buyer's own currency (Paddle guesses the
-  // country from the connection). Left blank when the preview fails: the
-  // checkout shows the price anyway.
+  // country from the connection), before tax: the monthly one with its half
+  // price first month. The words stay as they are when the preview fails:
+  // the checkout shows the price anyway.
+  function money(minor, currency) {
+    var f = new Intl.NumberFormat(undefined, { style: 'currency', currency: currency });
+    return f.format(Number(minor) / Math.pow(10, f.resolvedOptions().maximumFractionDigits));
+  }
   function showPrices() {
     if (!Paddle.PricePreview) return;
     var p = PADDLE.prices[plan];
-    Paddle.PricePreview({ items: [{ priceId: p.month, quantity: 1 }, { priceId: p.year, quantity: 1 }] }).then(function (r) {
+    var seat = plan === 'team' ? ' a seat' : '';
+    var req = { items: [{ priceId: p.month, quantity: 1 }, { priceId: p.year, quantity: 1 }] };
+    if (DISCOUNT.test(PADDLE.firstMonth)) req.discountId = PADDLE.firstMonth;
+    Paddle.PricePreview(req).then(function (r) {
       r.data.details.lineItems.forEach(function (li) {
-        var year = li.price.id === p.year;
-        document.getElementById(year ? 'pyear' : 'pmonth').textContent = li.formattedTotals.subtotal + (plan === 'team' ? ' a seat' : '') + (year ? ' a year' : ' a month');
+        var full = li.formattedTotals.subtotal + seat;
+        if (li.price.id === p.year) document.getElementById('pyear').textContent = full + ' a year, two months free';
+        else if (Number(li.totals.discount) > 0) document.getElementById('pmonth').textContent = money(Number(li.totals.subtotal) - Number(li.totals.discount), r.data.currencyCode) + seat + ' for your first month, then ' + full + ' a month';
+        else document.getElementById('pmonth').textContent = full + ' a month';
       });
     }).catch(function () {});
   }
